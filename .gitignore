@@ -1,0 +1,93 @@
+# ============================================
+# IDE & EDITOR FILES
+# ============================================
+.vscode/
+.vscode-server/
+.vscode-server-insiders/
+.idea/
+*.iml
+*.iws
+*.ipr
+.c9/
+*.sublime-workspace
+*.sublime-project
+
+# ============================================
+# OS FILES
+# ============================================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# ============================================
+# ENVIRONMENT & SECRETS
+# ============================================
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+.git-credentials
+
+# ============================================
+# LOGS & TEMP FILES
+# ============================================
+*.log
+logs/
+temp/
+tmp/
+*.tmp
+*.bak
+*.backup
+*~
+*.swp
+*.swo
+
+# ============================================
+# DOCUMENTATION IGNORE
+# ============================================
+# If you want to ignore specific doc files, uncomment:
+# docs/sensitive/
+# docs/private/
+
+# ============================================
+# BUILD ARTIFACTS
+# ============================================
+/build
+/dist
+/.cache
+/coverage
+
+# ============================================
+# DATABASE BACKUPS
+# ============================================
+*.dump
+*.sql.bak
+*.sql.backup
+
+# ============================================
+# SYSTEM & PACKAGE MANAGER
+# ============================================
+.DS_Store
+Thumbs.db
+package-lock.json.bak
+
+# ============================================
+# DEVELOPMENT TOOLS
+# ============================================
+.git/hooks/custom/
+.history/
+.vscode.bak
+
+# ============================================
+# MISC PROJECT FILES
+# ============================================
+.project
+.classpath
+.settings/
+*.iml.bak
+restart-backend.bat.bak

@@ -1,9 +1,13 @@
-from sqlalchemy import Column, String, Integer, Boolean, DateTime, Enum, ForeignKey, Text, Float, JSON, UniqueConstraint
+from sqlalchemy import Column, String, Integer, Boolean, DateTime, Enum, ForeignKey, Text, JSON, UniqueConstraint
 from sqlalchemy.orm import relationship
 from datetime import datetime
 import enum
 import uuid
 from app.database import Base
+
+
+def enum_values(enum_cls):
+    return [member.value for member in enum_cls]
 
 
 class UserRole(str, enum.Enum):
@@ -63,8 +67,8 @@ class User(Base):
     email = Column(String(255), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
     avatar = Column(String(500), nullable=True)
-    role = Column(Enum(UserRole), default=UserRole.MEMBER)
-    app_role = Column(Enum(AppRole), default=AppRole.DEVELOPER)
+    role = Column(Enum(UserRole, values_callable=enum_values), default=UserRole.MEMBER)
+    app_role = Column(Enum(AppRole, values_callable=enum_values), default=AppRole.DEVELOPER)
     active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -83,20 +87,25 @@ class Project(Base):
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
-    status = Column(Enum(ProjectStatus), default=ProjectStatus.ACTIVE)
+    status = Column(Enum(ProjectStatus, values_callable=enum_values), default=ProjectStatus.ACTIVE)
+    template_id = Column(String, ForeignKey("templates.id"), nullable=True)  # Template used to create this project
     start_date = Column(DateTime, nullable=True)
     end_date = Column(DateTime, nullable=True)
     progress = Column(Integer, default=0)
     has_ai_tasks = Column(Boolean, default=False)
     created_by = Column(String, ForeignKey("users.id"), nullable=False)
+    archived_by = Column(String, ForeignKey("users.id"), nullable=True)  # Who archived this project
+    archived_at = Column(DateTime, nullable=True)  # When was it archived
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # Relationships
     tasks = relationship("Task", back_populates="project", cascade="all, delete-orphan")
-    labels = relationship("Label", secondary="label_project_mapping", back_populates="projects")
-    team_members = relationship("User", secondary="project_user_mapping", back_populates="projects")
-    creator = relationship("User", foreign_keys=[created_by])
+    labels = relationship("Label", secondary="label_project_mapping", back_populates="projects", lazy="selectin")
+    team_members = relationship("User", secondary="project_user_mapping", back_populates="projects", lazy="selectin")
+    creator = relationship("User", foreign_keys=[created_by], lazy="selectin")
+    archiver = relationship("User", foreign_keys=[archived_by], lazy="selectin")
+    template = relationship("Template", foreign_keys=[template_id], lazy="selectin")
 
 
 class Task(Base):
@@ -105,18 +114,17 @@ class Task(Base):
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
-    status = Column(Enum(TaskStatus), default=TaskStatus.DRAFT)
-    priority = Column(Enum(TaskPriority), default=TaskPriority.MEDIUM)
+    status = Column(Enum(TaskStatus, values_callable=enum_values), default=TaskStatus.DRAFT)
+    priority = Column(Enum(TaskPriority, values_callable=enum_values), default=TaskPriority.MEDIUM)
     project_id = Column(String, ForeignKey("projects.id"), nullable=False, index=True)
     parent_id = Column(String, ForeignKey("tasks.id"), nullable=True)
     is_milestone = Column(Boolean, default=False)
     is_deleted = Column(Boolean, default=False)
     ai_generated = Column(Boolean, default=False)
     estimated_time = Column(String(50), nullable=True)  # e.g., "5 days", "2 hours"
-    suggested_role = Column(Enum(AppRole), nullable=True)
+    suggested_role = Column(Enum(AppRole, values_callable=enum_values), nullable=True)
     start_date = Column(DateTime, nullable=True)
     end_date = Column(DateTime, nullable=True)
-    dependency_data = Column(JSON, nullable=True)  # {taskId, type: 'before'|'after', offset}
     created_by = Column(String, ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -137,7 +145,6 @@ class Label(Base):
     color = Column(String(7), nullable=False)  # Hex color code
     category = Column(String(100), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # Relationships
     tasks = relationship("Task", secondary="label_task_mapping", back_populates="labels")
@@ -156,8 +163,8 @@ class Template(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # Relationships
-    tasks = relationship("TemplateTask", back_populates="template", cascade="all, delete-orphan")
-    creator = relationship("User", foreign_keys=[created_by])
+    tasks = relationship("TemplateTask", back_populates="template", cascade="all, delete-orphan", lazy="selectin")
+    creator = relationship("User", foreign_keys=[created_by], lazy="selectin")
 
 
 class TemplateTask(Base):
@@ -167,9 +174,9 @@ class TemplateTask(Base):
     template_id = Column(String, ForeignKey("templates.id"), nullable=False)
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
-    priority = Column(Enum(TaskPriority), default=TaskPriority.MEDIUM)
+    priority = Column(Enum(TaskPriority, values_callable=enum_values), default=TaskPriority.MEDIUM)
     estimated_time = Column(String(50), nullable=True)
-    suggested_role = Column(Enum(AppRole), nullable=True)
+    suggested_role = Column(Enum(AppRole, values_callable=enum_values), nullable=True)
     order = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -199,7 +206,7 @@ class Activity(Base):
     __tablename__ = "activities"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
-    type = Column(Enum(ActivityEventType), nullable=False)
+    type = Column(Enum(ActivityEventType, values_callable=enum_values), nullable=False)
     message = Column(Text, nullable=False)
     user_id = Column(String, ForeignKey("users.id"), nullable=False)
     project_id = Column(String, ForeignKey("projects.id"), nullable=True)

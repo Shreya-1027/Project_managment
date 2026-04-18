@@ -74,6 +74,43 @@ BEFORE UPDATE ON users
 FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- =========================================
+-- TEMPLATES
+-- =========================================
+CREATE TABLE IF NOT EXISTS templates (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    created_by UUID REFERENCES users(id) ON DELETE CASCADE,
+    is_public BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_templates_created_by ON templates(created_by);
+CREATE INDEX IF NOT EXISTS idx_templates_public ON templates(is_public);
+
+CREATE TRIGGER trg_templates_updated
+BEFORE UPDATE ON templates
+FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- =========================================
+-- TEMPLATE TASKS
+-- =========================================
+CREATE TABLE IF NOT EXISTS template_tasks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    template_id UUID REFERENCES templates(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    priority task_priority_enum DEFAULT 'medium',
+    estimated_time VARCHAR(50),
+    suggested_role app_role_enum,
+    "order" INTEGER DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_template_tasks_template ON template_tasks(template_id);
+
+-- =========================================
 -- PROJECTS
 -- =========================================
 CREATE TABLE IF NOT EXISTS projects (
@@ -81,6 +118,7 @@ CREATE TABLE IF NOT EXISTS projects (
     name VARCHAR(255) NOT NULL,
     description TEXT,
     status project_status_enum DEFAULT 'active',
+    template_id UUID REFERENCES templates(id) ON DELETE SET NULL,
     start_date TIMESTAMP,
     end_date TIMESTAMP,
     progress INTEGER DEFAULT 0,

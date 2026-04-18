@@ -1,9 +1,40 @@
+# ============================================
+# ENVIRONMENT & SECRETS
+# ============================================
 .env
+.env.local
+.env.*.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.vault
+config.local.py
+
+# ============================================
+# PYTHON CACHES & COMPILED FILES
+# ============================================
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 .Python
+*.pyc
+*.pyo
+
+# ============================================
+# VIRTUAL ENVIRONMENTS
+# ============================================
+.venv
+venv/
+ENV/
+env/
+.venv/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# ============================================
+# DISTRIBUTIONS & BUILD FILES
+# ============================================
 build/
 develop-eggs/
 dist/
@@ -19,18 +50,107 @@ wheels/
 *.egg-info/
 .installed.cfg
 *.egg
-.venv
-venv/
-ENV/
-env/
+MANIFEST
+
+# ============================================
+# TESTING & COVERAGE
+# ============================================
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+.hypothesis/
+
+# ============================================
+# IDE & EDITOR FILES
+# ============================================
 .vscode/
+.vscode-server/
+.vscode-server-insiders/
 .idea/
+*.iml
+*.iws
+*.ipr
+.c9/
+*.sublime-workspace
+*.sublime-project
+
+# ============================================
+# OS FILES
+# ============================================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# ============================================
+# EDITOR TEMPORARY FILES
+# ============================================
 *.swp
 *.swo
 *~
-.DS_Store
-uploads/
+*.bak
+*.backup
+*.tmp
+
+# ============================================
+# LOGS
+# ============================================
 *.log
-.pytest_cache/
-.coverage
-htmlcov/
+logs/
+*.log.json
+
+# ============================================
+# DATABASE FILES
+# ============================================
+*.db
+*.sqlite
+*.sqlite3
+uploads/
+/uploads
+*.sql
+
+# ============================================
+# DOCKER & CONTAINER
+# ============================================
+.dockerignore
+docker-compose.override.yml
+
+# ============================================
+# CELERY & TASK QUEUE
+# ============================================
+celerybeat-schedule
+
+# ============================================
+# MYPY & TYPE CHECKING
+# ============================================
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# ============================================
+# JUPYTER NOTEBOOKS
+# ============================================
+.ipynb_checkpoints/
+*.ipynb
+
+# ============================================
+# POETRY & PIPENV
+# ============================================
+poetry.lock
+Pipfile.lock
+
+# ============================================
+# MISC
+# ============================================
+.env.bak
+*.pem
+*.key
+.git-credentials

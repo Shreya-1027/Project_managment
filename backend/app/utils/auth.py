@@ -7,7 +7,9 @@ from fastapi.security import HTTPBearer
 from app.config.config import get_settings
 
 settings = get_settings()
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# Python 3.13 + passlib/bcrypt can fail at runtime in some environments.
+# Use pbkdf2_sha256 for stable hashing without native bcrypt backend issues.
+pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 security = HTTPBearer()
 
 
@@ -34,8 +36,10 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
 def decode_token(token: str) -> dict:
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
+        print(f"[AUTH DEBUG] Token decoded successfully. Payload: {payload}")
         return payload
-    except JWTError:
+    except JWTError as e:
+        print(f"[AUTH DEBUG] JWT decode error: {e}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",
@@ -45,9 +49,12 @@ def decode_token(token: str) -> dict:
 
 async def get_current_user_id(credentials = Depends(security)) -> str:
     token = credentials.credentials
+    print(f"[AUTH DEBUG] Received token: {token[:50]}...")
     payload = decode_token(token)
     user_id: str = payload.get("user_id")
+    print(f"[AUTH DEBUG] Extracted user_id: {user_id}")
     if user_id is None:
+        print("[AUTH DEBUG] user_id is None in payload!")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",

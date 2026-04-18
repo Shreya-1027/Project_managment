@@ -8,7 +8,7 @@ from app.database import get_db
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 
-@router.post("/", response_model=ProjectResponse)
+@router.post("", response_model=ProjectResponse)
 def create_project(
     project: ProjectCreate,
     db: Session = Depends(get_db),
@@ -19,7 +19,7 @@ def create_project(
     return db_project
 
 
-@router.get("/", response_model=list[ProjectResponse])
+@router.get("", response_model=list[ProjectResponse])
 def get_projects(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
     """Get all projects"""
     projects = ProjectService.get_all_projects(db, skip, limit)
@@ -67,6 +67,85 @@ def delete_project(
         )
     
     ProjectService.delete_project(db, project_id)
+
+
+@router.put("/{project_id}/status", response_model=ProjectResponse)
+def update_project_status(
+    project_id: str,
+    status_update: dict,
+    db: Session = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id)
+):
+    """Update project status (active, completed, on-hold, archived)"""
+    project = ProjectService.get_project_by_id(db, project_id)
+    
+    new_status = status_update.get("status")
+    if not new_status:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Status is required"
+        )
+    
+    # Update project status - allow any authenticated user to change status
+    from app.schemas import ProjectUpdate
+    from datetime import datetime
+    
+    # Track who archived the project and when
+    if new_status == "archived":
+        updated_project = ProjectService.update_project(
+            db, 
+            project_id, 
+            ProjectUpdate(status=new_status),
+            archived_by=current_user_id,
+            archived_at=datetime.utcnow()
+        )
+    else:
+        updated_project = ProjectService.update_project(
+            db, 
+            project_id, 
+            ProjectUpdate(status=new_status),
+            archived_by=None,
+            archived_at=None
+        )
+    
+    return updated_project
+
+
+@router.put("/{project_id}/unarchive", response_model=ProjectResponse)
+def unarchive_project(
+    project_id: str,
+    db: Session = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id)
+):
+    """Unarchive a project - MANAGER ONLY"""
+    from app.models import User
+    from app.schemas import ProjectUpdate
+    
+    # Check if user is a manager
+    current_user = db.query(User).filter(User.id == current_user_id).first()
+    if not current_user or current_user.app_role != "manager":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only managers can unarchive projects"
+        )
+    
+    project = ProjectService.get_project_by_id(db, project_id)
+    
+    if project.status != "archived":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Project is not archived"
+        )
+    
+    # Unarchive and clear audit trail
+    updated_project = ProjectService.update_project(
+        db,
+        project_id,
+        ProjectUpdate(status="active"),
+        archived_by=None,
+        archived_at=None
+    )
+    return updated_project
 
 
 @router.post("/{project_id}/members/{user_id}")

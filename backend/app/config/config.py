@@ -35,7 +35,7 @@ class Settings(BaseSettings):
 
     # CORS - Store as comma-separated string
     origins: str = Field(
-        default="http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173"
+        default="http://localhost:8080,http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173"
     )
 
     # WebSocket

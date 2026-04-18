@@ -9,37 +9,102 @@ from datetime import datetime
 class ProjectService:
     @staticmethod
     def create_project(db: Session, project: ProjectCreate, user_id: str) -> Project:
-        db_project = Project(
-            name=project.name,
-            description=project.description,
-            status=project.status,
-            start_date=project.start_date,
-            end_date=project.end_date,
-            created_by=user_id
-        )
-        db.add(db_project)
-        db.flush()
+        try:
+            # Validate and handle template_id
+            if project.template_id:
+                try:
+                    from app.models import Template
+                    from uuid import UUID
+                    # Validate it's a valid UUID
+                    UUID(project.template_id)
+                    template = db.query(Template).filter(Template.id == project.template_id).first()
+                    if not template:
+                        # Template not found, skip it
+                        import logging
+                        logging.warning(f"Template with ID '{project.template_id}' not found")
+                        project.template_id = None
+                except (ValueError, TypeError):
+                    # Invalid UUID format, skip silently
+                    import logging
+                    logging.warning(f"Template ID '{project.template_id}' is not a valid UUID, skipping")
+                    project.template_id = None
+            
+            db_project = Project(
+                name=project.name,
+                description=project.description,
+                status=project.status,
+                template_id=project.template_id,
+                start_date=project.start_date,
+                end_date=project.end_date,
+                created_by=user_id
+            )
+            db.add(db_project)
+            db.flush()
 
-        # Add creator to team
-        if user_id:
-            project_user = ProjectUserMapping(project_id=db_project.id, user_id=user_id)
-            db.add(project_user)
-
-        # Add team members
-        if project.team_member_ids:
-            for member_id in project.team_member_ids:
-                project_user = ProjectUserMapping(project_id=db_project.id, user_id=member_id)
+            # Add creator to team
+            if user_id:
+                project_user = ProjectUserMapping(project_id=db_project.id, user_id=user_id)
                 db.add(project_user)
 
-        # Add labels
-        if project.label_ids:
-            from app.models import Label
-            labels = db.query(Label).filter(Label.id.in_(project.label_ids)).all()
-            db_project.labels = labels
+            # Add team members
+            if project.team_member_ids and len(project.team_member_ids) > 0:
+                for member_id in project.team_member_ids:
+                    try:
+                        # Validate user exists
+                        from app.models import User
+                        user = db.query(User).filter(User.id == member_id).first()
+                        if not user:
+                            raise HTTPException(
+                                status_code=status.HTTP_400_BAD_REQUEST,
+                                detail=f"User with ID '{member_id}' not found"
+                            )
+                        project_user = ProjectUserMapping(project_id=db_project.id, user_id=member_id)
+                        db.add(project_user)
+                    except HTTPException:
+                        raise
+                    except Exception as e:
+                        import logging
+                        logging.warning(f"Failed to add team member {member_id}: {str(e)}")
+                        # Skip invalid member IDs
 
-        db.commit()
-        db.refresh(db_project)
-        return db_project
+            # Add labels - skip invalid IDs gracefully
+            if project.label_ids and len(project.label_ids) > 0:
+                try:
+                    from app.models import Label
+                    from uuid import UUID
+                    # Filter out invalid UUIDs
+                    valid_label_ids = []
+                    for lid in project.label_ids:
+                        try:
+                            UUID(str(lid))
+                            valid_label_ids.append(str(lid))
+                        except (ValueError, TypeError):
+                            import logging
+                            logging.warning(f"Label ID '{lid}' is not a valid UUID, skipping")
+                    
+                    if valid_label_ids:
+                        labels = db.query(Label).filter(Label.id.in_(valid_label_ids)).all()
+                        if labels:
+                            db_project.labels = labels
+                except Exception as e:
+                    import logging
+                    logging.error(f"Error processing labels: {str(e)}")
+                    # Skip labels if there's any error
+
+            db.commit()
+            db.refresh(db_project)
+            return db_project
+        except HTTPException:
+            db.rollback()
+            raise
+        except Exception as e:
+            db.rollback()
+            import logging
+            logging.error(f"Error creating project: {str(e)}", exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to create project: {str(e)}"
+            )
 
     @staticmethod
     def get_project_by_id(db: Session, project_id: str) -> Project:
@@ -56,10 +121,10 @@ class ProjectService:
         return db.query(Project).offset(skip).limit(limit).all()
 
     @staticmethod
-    def update_project(db: Session, project_id: str, project_update: ProjectUpdate) -> Project:
+    def update_project(db: Session, project_id: str, project_update: ProjectUpdate, archived_by: str = None, archived_at: datetime = None) -> Project:
         db_project = ProjectService.get_project_by_id(db, project_id)
 
-        update_data = project_update.dict(exclude_unset=True)
+        update_data = project_update.model_dump(exclude_unset=True)
         
         # Handle label_ids separately
         label_ids = update_data.pop("label_ids", None)
@@ -79,6 +144,12 @@ class ProjectService:
         for field, value in update_data.items():
             if value is not None:
                 setattr(db_project, field, value)
+
+        # Set archive tracking fields
+        if archived_by is not None:
+            db_project.archived_by = archived_by
+        if archived_at is not None:
+            db_project.archived_at = archived_at
 
         # Update progress based on tasks
         if "progress" not in update_data:

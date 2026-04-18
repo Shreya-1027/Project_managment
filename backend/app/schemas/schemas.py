@@ -1,7 +1,9 @@
-from pydantic import BaseModel, EmailStr, Field
+from __future__ import annotations
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Optional, List
 from datetime import datetime
 from enum import Enum
+from uuid import UUID
 
 
 class AppRole(str, Enum):
@@ -64,7 +66,7 @@ class UserUpdate(BaseModel):
 
 
 class UserResponse(BaseModel):
-    id: str
+    id: str | UUID
     name: str
     email: str
     avatar: Optional[str]
@@ -96,7 +98,7 @@ class LabelUpdate(BaseModel):
 
 
 class LabelResponse(BaseModel):
-    id: str
+    id: str | UUID
     name: str
     color: str
     category: Optional[str]
@@ -117,7 +119,7 @@ class TemplateTaskCreate(BaseModel):
 
 
 class TemplateTaskResponse(BaseModel):
-    id: str
+    id: str | UUID
     name: str
     description: Optional[str]
     priority: str
@@ -143,7 +145,7 @@ class TemplateUpdate(BaseModel):
 
 
 class TemplateResponse(BaseModel):
-    id: str
+    id: str | UUID
     name: str
     description: Optional[str]
     is_public: bool
@@ -176,6 +178,27 @@ class TaskCreate(BaseModel):
     label_ids: Optional[List[str]] = []
     assignee_ids: Optional[List[str]] = []
 
+    @field_validator('start_date', 'end_date', mode='before')
+    @classmethod
+    def parse_datetime(cls, v):
+        if v is None:
+            return None
+        if isinstance(v, datetime):
+            return v
+        if isinstance(v, str):
+            # Handle date-only format (YYYY-MM-DD)
+            if 'T' not in v and ' ' not in v and '_' not in v:
+                try:
+                    return datetime.fromisoformat(v + 'T00:00:00')
+                except:
+                    pass
+            # Try standard ISO format
+            try:
+                return datetime.fromisoformat(v)
+            except:
+                pass
+        return v
+
 
 class TaskUpdate(BaseModel):
     name: Optional[str] = None
@@ -186,19 +209,41 @@ class TaskUpdate(BaseModel):
     end_date: Optional[datetime] = None
     is_milestone: Optional[bool] = None
     estimated_time: Optional[str] = None
+    suggested_role: Optional[AppRole] = None
     dependency_data: Optional[TaskDependency] = None
     label_ids: Optional[List[str]] = None
     assignee_ids: Optional[List[str]] = None
 
+    @field_validator('start_date', 'end_date', mode='before')
+    @classmethod
+    def parse_datetime(cls, v):
+        if v is None:
+            return None
+        if isinstance(v, datetime):
+            return v
+        if isinstance(v, str):
+            # Handle date-only format (YYYY-MM-DD)
+            if 'T' not in v and ' ' not in v and '_' not in v:
+                try:
+                    return datetime.fromisoformat(v + 'T00:00:00')
+                except:
+                    pass
+            # Try standard ISO format
+            try:
+                return datetime.fromisoformat(v)
+            except:
+                pass
+        return v
+
 
 class TaskResponse(BaseModel):
-    id: str
+    id: str | UUID
     name: str
     description: Optional[str]
     status: str
     priority: str
-    project_id: str
-    parent_id: Optional[str]
+    project_id: str | UUID
+    parent_id: Optional[str | UUID]
     is_milestone: bool
     is_deleted: bool
     ai_generated: bool
@@ -206,14 +251,25 @@ class TaskResponse(BaseModel):
     suggested_role: Optional[str]
     start_date: Optional[datetime]
     end_date: Optional[datetime]
-    dependency_data: Optional[dict]
+    dependency_data: Optional[dict] = None
     assignees: List[UserResponse]
     labels: List[LabelResponse]
     created_at: datetime
     updated_at: datetime
 
+    @field_validator('estimated_time', mode='before')
+    @classmethod
+    def convert_estimated_time(cls, v):
+        if v is None:
+            return None
+        # Convert int or any type to string
+        if not isinstance(v, str):
+            return str(v)
+        return v
+
     class Config:
         from_attributes = True
+        use_enum_values = True
 
 
 class TaskDetailResponse(TaskResponse):
@@ -226,6 +282,7 @@ class ProjectCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
     status: ProjectStatus = ProjectStatus.ACTIVE
+    template_id: Optional[str] = None  # Template to use for this project
     start_date: Optional[datetime] = None
     end_date: Optional[datetime] = None
     label_ids: Optional[List[str]] = []
@@ -236,6 +293,7 @@ class ProjectUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
     status: Optional[ProjectStatus] = None
+    template_id: Optional[str] = None
     start_date: Optional[datetime] = None
     end_date: Optional[datetime] = None
     progress: Optional[int] = Field(None, ge=0, le=100)
@@ -244,7 +302,7 @@ class ProjectUpdate(BaseModel):
 
 
 class ProjectResponse(BaseModel):
-    id: str
+    id: str | UUID
     name: str
     description: Optional[str]
     status: str
@@ -252,11 +310,15 @@ class ProjectResponse(BaseModel):
     end_date: Optional[datetime]
     progress: int
     has_ai_tasks: bool
+    template_id: Optional[str | UUID]
     created_at: datetime
     updated_at: datetime
+    archived_at: Optional[datetime] = None
+    archived_by: Optional[str] = None  # User ID
 
     class Config:
         from_attributes = True
+        use_enum_values = True
 
 
 class ProjectDetailResponse(ProjectResponse):
@@ -264,6 +326,8 @@ class ProjectDetailResponse(ProjectResponse):
     labels: List[LabelResponse]
     team_members: List[UserResponse]
     creator: UserResponse
+    archiver: Optional[UserResponse] = None
+    template: Optional[TemplateResponse] = None
 
 
 # Permission Schemas
@@ -282,8 +346,8 @@ class PermissionUpdate(BaseModel):
 
 
 class PermissionResponse(BaseModel):
-    id: str
-    user_id: str
+    id: str | UUID
+    user_id: str | UUID
     resource: str
     read: bool
     write: bool
@@ -296,12 +360,12 @@ class PermissionResponse(BaseModel):
 
 # Activity Schemas
 class ActivityResponse(BaseModel):
-    id: str
+    id: str | UUID
     type: str
     message: str
-    user_id: str
-    project_id: Optional[str]
-    task_id: Optional[str]
+    user_id: str | UUID
+    project_id: Optional[str | UUID]
+    task_id: Optional[str | UUID]
     meta_data: Optional[dict] = None
     created_at: datetime
 
@@ -311,12 +375,12 @@ class ActivityResponse(BaseModel):
 
 # Notification Schemas
 class NotificationResponse(BaseModel):
-    id: str
-    user_id: str
+    id: str | UUID
+    user_id: str | UUID
     message: str
     read: bool
     notification_type: Optional[str]
-    related_id: Optional[str]
+    related_id: Optional[str | UUID]
     related_type: Optional[str]
     created_at: datetime
     read_at: Optional[datetime]
@@ -353,3 +417,8 @@ class AiTaskGenerationRequest(BaseModel):
 class AiTaskGenerationResponse(BaseModel):
     tasks: List[TaskCreate]
     total_generated: int
+
+
+UserDetailResponse.model_rebuild()
+TaskDetailResponse.model_rebuild()
+ProjectDetailResponse.model_rebuild()
